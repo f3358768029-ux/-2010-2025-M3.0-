@@ -1,0 +1,1549 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>河北省 2010–2025 年 M3.0+ 地震时空分布与震源深度交互地图</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+  <style>
+    :root {
+      --bg-panel: rgba(15, 23, 42, 0.90);
+      --bg-card: rgba(30, 41, 59, 0.82);
+      --border-subtle: rgba(148, 163, 184, 0.22);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --accent: #fc8d59;
+      --accent-soft: rgba(252, 141, 89, 0.16);
+      --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.45);
+      --radius: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1120;
+      color: var(--text-primary);
+      font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      min-height: 520px;
+      z-index: 1;
+      background: #0b1120;
+    }
+
+    /* 顶部标题栏 */
+    .map-header {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 900;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .title-card {
+      pointer-events: auto;
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      box-shadow: var(--shadow-lg);
+      max-width: 560px;
+    }
+
+    .title-card h1 {
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.35;
+      letter-spacing: 0.01em;
+      color: var(--text-primary);
+    }
+
+    .title-card p {
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .top-actions {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-panel);
+      backdrop-filter: blur(10px);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+    }
+
+    .btn-pill:hover {
+      background: rgba(30, 41, 59, 0.96);
+      border-color: rgba(252, 141, 89, 0.55);
+    }
+
+    .btn-pill:active {
+      transform: scale(0.97);
+    }
+
+    .btn-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #fef0d9;
+    }
+
+    /* 左侧控制与统计联动面板 */
+    .side-panel {
+      position: fixed;
+      top: 86px;
+      left: 14px;
+      bottom: 58px;
+      width: 348px;
+      z-index: 850;
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+
+    .side-panel.collapsed {
+      transform: translateX(-380px);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .panel-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .panel-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 999px;
+    }
+
+    /* KPI 概览卡片 */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 9px 10px;
+      text-align: center;
+    }
+
+    .kpi-value {
+      font-size: 18px;
+      font-weight: 700;
+      color: #fef0d9;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-label {
+      margin-top: 3px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* 筛选区块 */
+    .section-block {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .section-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: 0.02em;
+    }
+
+    .link-reset {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-size: 11px;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 4px;
+    }
+
+    .link-reset:hover {
+      background: var(--accent-soft);
+    }
+
+    .filter-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .filter-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .filter-label-row strong {
+      color: #fef0d9;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .year-range-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 6px;
+    }
+
+    select, input[type="range"] {
+      width: 100%;
+    }
+
+    select {
+      height: 32px;
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      padding: 0 8px;
+      font-size: 12px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    select:focus {
+      border-color: var(--accent);
+    }
+
+    input[type="range"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 6px;
+    }
+
+    .chip-group {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .depth-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(15, 23, 42, 0.65);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .depth-chip.active {
+      border-color: rgba(254, 240, 217, 0.5);
+      background: rgba(51, 65, 85, 0.85);
+      color: var(--text-primary);
+    }
+
+    .swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+
+    /* ECharts 联动区域 */
+    .chart-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.7);
+      padding: 3px;
+      border-radius: 8px;
+    }
+
+    .chart-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .chart-tab.active {
+      background: rgba(252, 141, 89, 0.22);
+      color: #fef0d9;
+      font-weight: 600;
+    }
+
+    .chart-container {
+      width: 100%;
+      height: 215px;
+      position: relative;
+    }
+
+    .chart-hint {
+      font-size: 11px;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+
+    /* 右下角图例 */
+    .legend-card {
+      position: fixed;
+      right: 14px;
+      bottom: 52px;
+      z-index: 820;
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius);
+      padding: 11px 13px;
+      box-shadow: var(--shadow-lg);
+      width: 210px;
+      font-size: 11.5px;
+    }
+
+    .legend-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .legend-title {
+      font-weight: 600;
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+
+    .legend-subtitle {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin: 7px 0 5px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      color: var(--text-primary);
+    }
+
+    .legend-item-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mag-legend-row {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-around;
+      padding: 4px 0 2px;
+    }
+
+    .mag-sample {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      color: var(--text-secondary);
+    }
+
+    .mag-circle {
+      border-radius: 50%;
+      border: 1.5px solid #fc8d59;
+      background: rgba(252, 141, 89, 0.25);
+    }
+
+    .boundary-line-sample {
+      width: 18px;
+      height: 0;
+      border-top: 2px dashed #38bdf8;
+    }
+
+    /* 底部来源与署名条 */
+    .footer-bar {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: 12px;
+      z-index: 810;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+      gap: 10px;
+    }
+
+    .attribution-pill {
+      pointer-events: auto;
+      margin-left: auto;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    /* 数据加载降级提示框（无模拟数据，仅支持本地选文件预览） */
+    .loader-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1200;
+      background: rgba(11, 17, 32, 0.76);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .loader-overlay.visible {
+      display: flex;
+    }
+
+    .loader-modal {
+      background: #0f172a;
+      border: 1px solid rgba(252, 141, 89, 0.45);
+      border-radius: 14px;
+      padding: 20px;
+      max-width: 440px;
+      width: 100%;
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .loader-modal h2 {
+      font-size: 15px;
+      color: #fef0d9;
+    }
+
+    .loader-modal p {
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+    }
+
+    .loader-modal code {
+      background: rgba(30, 41, 59, 0.95);
+      padding: 2px 5px;
+      border-radius: 4px;
+      color: #fdcc8a;
+      font-size: 11.5px;
+    }
+
+    .file-pick-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px dashed var(--border-subtle);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .file-pick-row label {
+      font-size: 12px;
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .file-pick-row input[type="file"] {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    /* Leaflet 控件主题美化与防遮挡定位 */
+    .leaflet-top.leaflet-right {
+      top: 58px;
+      right: 4px;
+    }
+
+    @media (max-width: 768px) {
+      .leaflet-top.leaflet-right {
+        top: 108px;
+      }
+    }
+
+    .leaflet-control-scale-line {
+      background: rgba(15, 23, 42, 0.85) !important;
+      color: #f1f5f9 !important;
+      border-color: #94a3b8 !important;
+      font-size: 11px !important;
+      padding: 2px 6px !important;
+      border-radius: 3px;
+    }
+
+    .leaflet-popup-content-wrapper {
+      background: rgba(15, 23, 42, 0.96) !important;
+      color: #f1f5f9 !important;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 10px !important;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55) !important;
+    }
+
+    .leaflet-popup-tip {
+      background: rgba(15, 23, 42, 0.96) !important;
+    }
+
+    .popup-box {
+      min-width: 215px;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .popup-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #fef0d9;
+      margin-bottom: 6px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    }
+
+    .popup-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 3px 10px;
+    }
+
+    .popup-key {
+      color: #94a3b8;
+    }
+
+    .popup-val {
+      color: #f8fafc;
+      font-weight: 500;
+    }
+
+    .mobile-drawer-btn {
+      display: none;
+    }
+
+    /* 手机竖屏响应式适配 */
+    @media (max-width: 768px) {
+      .map-header {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+
+      .title-card {
+        max-width: 100%;
+        padding: 9px 12px;
+      }
+
+      .title-card h1 {
+        font-size: 14px;
+      }
+
+      .title-card p {
+        font-size: 11px;
+      }
+
+      .top-actions {
+        justify-content: flex-end;
+      }
+
+      .btn-pill {
+        height: 32px;
+        padding: 0 10px;
+        font-size: 11.5px;
+      }
+
+      .side-panel {
+        top: auto;
+        left: 10px;
+        right: 10px;
+        bottom: 54px;
+        width: auto;
+        max-height: 62vh;
+        transform: translateY(0);
+      }
+
+      .side-panel.collapsed {
+        transform: translateY(calc(100% + 70px));
+      }
+
+      .legend-card {
+        right: 10px;
+        bottom: 54px;
+        width: 184px;
+        padding: 9px 10px;
+      }
+
+      .legend-card.mobile-hidden {
+        display: none;
+      }
+
+      .footer-bar {
+        left: 10px;
+        right: 10px;
+        bottom: 8px;
+      }
+
+      .attribution-pill {
+        font-size: 10px;
+        padding: 4px 8px;
+        max-width: 68%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .mobile-drawer-btn {
+        display: inline-flex;
+      }
+
+      .desktop-toggle-btn {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="map" role="application" aria-label="河北省地震时空分布交互地图"></div>
+
+  <!-- 顶部主副标题与快捷按钮 -->
+  <header class="map-header">
+    <div class="title-card">
+      <h1>河北省 2010–2025 年 M3.0+ 地震时空分布与震源深度交互地图</h1>
+      <p id="subtitleText">WGS84 坐标系 · 中国地震台网速报目录（经河北省行政边界空间裁剪，加载中…）</p>
+    </div>
+    <div class="top-actions">
+      <button id="btnBasemap" class="btn-pill" type="button" title="切换暗色/浅色底图">浅色底图</button>
+      <button id="btnResetView" class="btn-pill" type="button" title="复位至河北省全图范围">复位全图</button>
+      <button id="btnTogglePanel" class="btn-pill active desktop-toggle-btn" type="button">收起面板</button>
+      <button id="btnMobileDrawer" class="btn-pill mobile-drawer-btn" type="button">筛选与图表</button>
+      <button id="btnToggleLegend" class="btn-pill mobile-drawer-btn" type="button">图例</button>
+    </div>
+  </header>
+
+  <!-- 左侧（移动端底部抽屉）筛选与 ECharts 联动面板 -->
+  <aside id="sidePanel" class="side-panel" aria-label="筛选条件与统计图表">
+    <div class="panel-scroll">
+      <!-- 实时统计 KPI -->
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div id="kpiCount" class="kpi-value">--</div>
+          <div class="kpi-label">筛选地震 (次)</div>
+        </div>
+        <div class="kpi-card">
+          <div id="kpiMaxMag" class="kpi-value">--</div>
+          <div class="kpi-label">最大震级 (M)</div>
+        </div>
+        <div class="kpi-card">
+          <div id="kpiAvgDepth" class="kpi-value">--</div>
+          <div class="kpi-label">平均深度 (km)</div>
+        </div>
+      </section>
+
+      <!-- 时空与震级筛选 -->
+      <section class="section-block">
+        <div class="section-title-row">
+          <span class="section-title">时空与震级筛选</span>
+          <button id="btnResetFilters" class="link-reset" type="button">重置筛选</button>
+        </div>
+
+        <div class="filter-row">
+          <div class="filter-label-row">
+            <span>年份区间</span>
+            <strong id="yearRangeLabel">2010 – 2025</strong>
+          </div>
+          <div class="year-range-grid">
+            <select id="startYear" aria-label="起始年份"></select>
+            <span style="color: var(--text-secondary); font-size: 11px;">至</span>
+            <select id="endYear" aria-label="结束年份"></select>
+          </div>
+        </div>
+
+        <div class="filter-row">
+          <div class="filter-label-row">
+            <span>最小震级阈值</span>
+            <strong id="minMagLabel">M 3.0+</strong>
+          </div>
+          <input id="minMagSlider" type="range" min="3.0" max="5.1" step="0.1" value="3.0" aria-label="最小震级" />
+        </div>
+
+        <div class="filter-row">
+          <div class="filter-label-row">
+            <span>所属地级市</span>
+          </div>
+          <select id="citySelect" aria-label="按地级市筛选">
+            <option value="ALL">全部地级市</option>
+          </select>
+        </div>
+
+        <div class="filter-row">
+          <div class="filter-label-row">
+            <span>震源深度分级（点击多选）</span>
+          </div>
+          <div id="depthChips" class="chip-group"></div>
+        </div>
+      </section>
+
+      <!-- ECharts 联动图表 -->
+      <section class="section-block">
+        <div class="section-title-row">
+          <span class="section-title">统计联动分析</span>
+        </div>
+        <div class="chart-tabs" role="tablist">
+          <button id="tabYear" class="chart-tab active" type="button" role="tab" aria-selected="true">年度趋势</button>
+          <button id="tabCity" class="chart-tab" type="button" role="tab" aria-selected="false">地级市分布</button>
+        </div>
+        <div id="echartsBox" class="chart-container"></div>
+        <div id="chartHint" class="chart-hint">点击柱条可快速联动筛选对应年份或地级市</div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- 右下角带单位双维度图例 -->
+  <section id="legendCard" class="legend-card" aria-label="地图图例">
+    <div class="legend-header">
+      <span class="legend-title">图例 (ColorBrewer OrRd)</span>
+    </div>
+    <div class="legend-subtitle">震源深度 (km)</div>
+    <div id="legendDepthList"></div>
+    <div class="legend-subtitle">震级大小 (M)</div>
+    <div class="mag-legend-row">
+      <div class="mag-sample">
+        <span class="mag-circle" style="width: 9px; height: 9px;"></span>
+        <span>M 3.0</span>
+      </div>
+      <div class="mag-sample">
+        <span class="mag-circle" style="width: 18px; height: 18px;"></span>
+        <span>M 4.0</span>
+      </div>
+      <div class="mag-sample">
+        <span class="mag-circle" style="width: 28px; height: 28px;"></span>
+        <span>M 5.0</span>
+      </div>
+    </div>
+    <div class="legend-subtitle">行政边界</div>
+    <div class="legend-item" style="margin-bottom: 0;">
+      <span class="legend-item-left">
+        <span class="boundary-line-sample"></span>
+        <span>河北省边界 (WGS84)</span>
+      </span>
+    </div>
+  </section>
+
+  <!-- 底部来源与署名 -->
+  <footer class="footer-bar">
+    <div class="attribution-pill">
+      数据来源：中国地震台网速报目录 (2010–2025) · 河北省边界 (WGS84) · 底图 © Esri ArcGIS Canvas · 制图：课程实践作品 (2026)
+    </div>
+  </footer>
+
+  <!-- 本地 file:// 或独立预览时的数据文件选择器（严格无 mockData） -->
+  <div id="loaderOverlay" class="loader-overlay" role="dialog" aria-modal="true" aria-labelledby="loaderTitle">
+    <div class="loader-modal">
+      <h2 id="loaderTitle">本地双击无法自动读取 GeoJSON（上传 GitHub Pages 后会自动加载）</h2>
+      <p>
+        Edge/Chrome 安全策略禁止直接双击 <code>file://</code> 页面读取本地 JSON（部署至 GitHub Pages 或在当前目录运行 <code>python -m http.server 8000</code> 访问 <code>http://localhost:8000</code> 即可全自动加载，兼容同级目录与 <code>./data/</code> 目录）。如需双击直接预览，请在下方选入两个文件：
+      </p>
+      <div class="file-pick-row">
+        <label>
+          <span>1. 选择地震数据（hebei_earthquakes.geojson）<strong id="eqFileStatus" style="color:#4ade80;margin-left:6px;"></strong></span>
+          <input id="fileEqInput" type="file" accept=".geojson,.json" />
+        </label>
+        <label>
+          <span>2. 选择河北边界（hebei_boundary_wgs84.geojson）<strong id="bdFileStatus" style="color:#4ade80;margin-left:6px;"></strong></span>
+          <input id="fileBoundaryInput" type="file" accept=".geojson,.json" />
+        </label>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 8px;">
+        <button id="btnRetryFetch" class="btn-pill" type="button">重新自动读取</button>
+        <button id="btnEnterMap" class="btn-pill active" type="button">进入地图</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // ================= 1. 地图学配色与常量（4级色盲友好 ColorBrewer OrRd） =================
+      const DEPTH_LEVELS = [
+        { key: "0–5 km",   label: "0–5 km（极浅源）",   color: "#fef0d9" },
+        { key: "5–10 km",  label: "5–10 km（浅源）",    color: "#fdcc8a" },
+        { key: "10–15 km", label: "10–15 km（中浅源）", color: "#fc8d59" },
+        { key: "15–25 km", label: "15–25 km（较深源）", color: "#d7301f" }
+      ];
+
+      const DEPTH_COLOR_MAP = Object.fromEntries(DEPTH_LEVELS.map(d => [d.key, d.color]));
+      const HEBEI_DEFAULT_CENTER = [39.15, 116.55];
+      const HEBEI_DEFAULT_ZOOM = 7;
+
+      // ================= 2. 全局状态 =================
+      const state = {
+        allFeatures: [],
+        boundaryGeoJSON: null,
+        minYearBound: 2010,
+        maxYearBound: 2025,
+        startYear: 2010,
+        endYear: 2025,
+        minMag: 3.0,
+        city: "ALL",
+        activeDepths: new Set(DEPTH_LEVELS.map(d => d.key)),
+        chartMode: "year", // 'year' | 'city'
+        basemapMode: "dark",
+        boundaryBounds: null
+      };
+
+      // ================= 3. 初始化 Leaflet 地图 =================
+      const map = L.map("map", {
+        center: HEBEI_DEFAULT_CENTER,
+        zoom: HEBEI_DEFAULT_ZOOM,
+        minZoom: 5,
+        maxZoom: 14,
+        zoomControl: false,
+        attributionControl: false
+      });
+
+      L.control.zoom({ position: "topright" }).addTo(map);
+      L.control.scale({ position: "bottomleft", metric: true, imperial: false, maxWidth: 120 }).addTo(map);
+
+      const darkTiles = L.layerGroup([
+        L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+          maxZoom: 16
+        }),
+        L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
+          maxZoom: 16
+        })
+      ]);
+
+      const lightTiles = L.layerGroup([
+        L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+          maxZoom: 16
+        }),
+        L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
+          maxZoom: 16
+        })
+      ]);
+
+      darkTiles.addTo(map);
+
+      const boundaryLayerGroup = L.layerGroup().addTo(map);
+      const eqLayerGroup = L.layerGroup().addTo(map);
+
+      // ================= 4. 工具函数 =================
+      function getDepthClass(depthKm) {
+        if (depthKm <= 5) return "0–5 km";
+        if (depthKm <= 10) return "5–10 km";
+        if (depthKm <= 15) return "10–15 km";
+        return "15–25 km";
+      }
+
+      function getDepthColor(depthClass, depthKm) {
+        const cls = depthClass && DEPTH_COLOR_MAP[depthClass] ? depthClass : getDepthClass(depthKm);
+        return DEPTH_COLOR_MAP[cls] || "#fc8d59";
+      }
+
+      function getMagRadius(mag) {
+        const clamped = Math.max(2.8, Number(mag) || 3.0);
+        return 4.2 + Math.pow(clamped - 2.8, 1.55) * 4.8;
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      // ================= 5. 渲染静态图例与深度芯片 =================
+      function initDepthControls() {
+        const chipsBox = document.getElementById("depthChips");
+        const legendList = document.getElementById("legendDepthList");
+        chipsBox.innerHTML = "";
+        legendList.innerHTML = "";
+
+        DEPTH_LEVELS.forEach(item => {
+          // 筛选芯片
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "depth-chip active";
+          btn.dataset.depth = item.key;
+          btn.innerHTML = `<span class="swatch" style="background:${item.color}"></span><span>${item.key}</span>`;
+          btn.addEventListener("click", () => {
+            if (state.activeDepths.has(item.key)) {
+              if (state.activeDepths.size === 1) return; // 至少保留一项避免误操作全空
+              state.activeDepths.delete(item.key);
+              btn.classList.remove("active");
+            } else {
+              state.activeDepths.add(item.key);
+              btn.classList.add("active");
+            }
+            renderAll();
+          });
+          chipsBox.appendChild(btn);
+
+          // 图例项
+          const row = document.createElement("div");
+          row.className = "legend-item";
+          row.innerHTML = `
+            <span class="legend-item-left">
+              <span class="swatch" style="background:${item.color}"></span>
+              <span>${item.label}</span>
+            </span>
+          `;
+          legendList.appendChild(row);
+        });
+      }
+
+      // ================= 6. 渲染河北省行政边界 =================
+      function renderBoundary() {
+        boundaryLayerGroup.clearLayers();
+        if (!state.boundaryGeoJSON) return;
+
+        const isDark = state.basemapMode === "dark";
+        const layer = L.geoJSON(state.boundaryGeoJSON, {
+          style: {
+            color: isDark ? "#38bdf8" : "#0284c7",
+            weight: 1.8,
+            dashArray: "5 4",
+            fillColor: isDark ? "#0ea5e9" : "#38bdf8",
+            fillOpacity: isDark ? 0.06 : 0.08
+          },
+          interactive: false
+        });
+
+        layer.addTo(boundaryLayerGroup);
+        state.boundaryBounds = layer.getBounds();
+        if (state.boundaryBounds && state.boundaryBounds.isValid()) {
+          map.fitBounds(state.boundaryBounds, { padding: [36, 36] });
+        }
+      }
+
+      // ================= 7. 数据筛选与地图点位重绘 =================
+      function getFilteredFeatures() {
+        return state.allFeatures.filter(ft => {
+          const p = ft.properties || {};
+          const yr = Number(p.year);
+          const mag = Number(p.mag);
+          const dClass = p.depth_class && DEPTH_COLOR_MAP[p.depth_class]
+            ? p.depth_class
+            : getDepthClass(Number(p.depth_km));
+          const city = p.city || "其他/交界";
+
+          if (yr < state.startYear || yr > state.endYear) return false;
+          if (mag < state.minMag) return false;
+          if (state.city !== "ALL" && city !== state.city) return false;
+          if (!state.activeDepths.has(dClass)) return false;
+          return true;
+        });
+      }
+
+      function renderMapPoints(filtered) {
+        eqLayerGroup.clearLayers();
+        const isDark = state.basemapMode === "dark";
+
+        // 震级小的先画，大的后画，避免大震被遮挡
+        const sorted = [...filtered].sort((a, b) => (a.properties.mag || 0) - (b.properties.mag || 0));
+
+        sorted.forEach(ft => {
+          const coords = ft.geometry && ft.geometry.coordinates;
+          if (!coords || coords.length < 2) return;
+          const [lon, lat] = coords;
+          const p = ft.properties || {};
+          const mag = Number(p.mag) || 0;
+          const depthKm = Number(p.depth_km) || 0;
+          const fillColor = getDepthColor(p.depth_class, depthKm);
+          const radius = getMagRadius(mag);
+
+          const marker = L.circleMarker([lat, lon], {
+            radius: radius,
+            fillColor: fillColor,
+            color: isDark ? "rgba(15, 23, 42, 0.85)" : "rgba(30, 41, 59, 0.75)",
+            weight: mag >= 4.5 ? 1.8 : 1.1,
+            opacity: 0.95,
+            fillOpacity: 0.86
+          });
+
+          const popupHtml = `
+            <div class="popup-box">
+              <div class="popup-title">${escapeHtml(p.location || "河北省震中")}</div>
+              <div class="popup-grid">
+                <span class="popup-key">震级</span><span class="popup-val">M ${mag.toFixed(1)}</span>
+                <span class="popup-key">震源深度</span><span class="popup-val">${depthKm.toFixed(1)} km（${escapeHtml(p.depth_class || getDepthClass(depthKm))}）</span>
+                <span class="popup-key">发震时间</span><span class="popup-val">${escapeHtml(p.time || "--")}</span>
+                <span class="popup-key">所属地级市</span><span class="popup-val">${escapeHtml(p.city || "--")}</span>
+                <span class="popup-key">事件类型</span><span class="popup-val">${escapeHtml(p.event_type || "天然地震")}</span>
+                <span class="popup-key">经纬度</span><span class="popup-val">${Number(lon).toFixed(2)}°E, ${Number(lat).toFixed(2)}°N</span>
+              </div>
+            </div>
+          `;
+
+          marker.bindPopup(popupHtml, { maxWidth: 280 });
+          marker.on("mouseover", function () {
+            this.setStyle({ weight: 2.5, fillOpacity: 1 });
+          });
+          marker.on("mouseout", function () {
+            this.setStyle({ weight: mag >= 4.5 ? 1.8 : 1.1, fillOpacity: 0.86 });
+          });
+
+          marker.addTo(eqLayerGroup);
+        });
+      }
+
+      // ================= 8. ECharts 年度 / 地级市统计联动 =================
+      const chart = typeof echarts !== "undefined"
+        ? echarts.init(document.getElementById("echartsBox"))
+        : null;
+
+      function renderChart(filtered) {
+        if (!chart) return;
+        if (state.chartMode === "year") {
+          const years = [];
+          for (let y = state.startYear; y <= state.endYear; y++) years.push(y);
+
+          const countMap = Object.fromEntries(years.map(y => [y, 0]));
+          const maxMagMap = Object.fromEntries(years.map(y => [y, null]));
+
+          filtered.forEach(ft => {
+            const y = Number(ft.properties.year);
+            const m = Number(ft.properties.mag);
+            if (y in countMap) {
+              countMap[y] += 1;
+              if (maxMagMap[y] === null || m > maxMagMap[y]) maxMagMap[y] = m;
+            }
+          });
+
+          chart.setOption({
+            backgroundColor: "transparent",
+            tooltip: {
+              trigger: "axis",
+              backgroundColor: "rgba(15,23,42,0.95)",
+              borderColor: "rgba(148,163,184,0.3)",
+              textStyle: { color: "#f1f5f9", fontSize: 11.5 }
+            },
+            legend: {
+              top: 0,
+              textStyle: { color: "#94a3b8", fontSize: 10.5 },
+              itemWidth: 10,
+              itemHeight: 8
+            },
+            grid: { top: 28, left: 30, right: 32, bottom: 24 },
+            xAxis: {
+              type: "category",
+              data: years.map(String),
+              axisLabel: { color: "#94a3b8", fontSize: 10 },
+              axisLine: { lineStyle: { color: "rgba(148,163,184,0.3)" } }
+            },
+            yAxis: [
+              {
+                type: "value",
+                name: "次数",
+                nameTextStyle: { color: "#94a3b8", fontSize: 10 },
+                minInterval: 1,
+                axisLabel: { color: "#94a3b8", fontSize: 10 },
+                splitLine: { lineStyle: { color: "rgba(148,163,184,0.12)" } }
+              },
+              {
+                type: "value",
+                name: "M",
+                min: 2.5,
+                max: 5.5,
+                nameTextStyle: { color: "#94a3b8", fontSize: 10 },
+                axisLabel: { color: "#94a3b8", fontSize: 10 },
+                splitLine: { show: false }
+              }
+            ],
+            series: [
+              {
+                name: "频次",
+                type: "bar",
+                data: years.map(y => countMap[y]),
+                itemStyle: { color: "#fc8d59", borderRadius: [3, 3, 0, 0] },
+                barMaxWidth: 14
+              },
+              {
+                name: "最大震级",
+                type: "line",
+                yAxisIndex: 1,
+                connectNulls: true,
+                symbolSize: 5,
+                data: years.map(y => maxMagMap[y]),
+                itemStyle: { color: "#fef0d9" },
+                lineStyle: { color: "#fef0d9", width: 1.8 }
+              }
+            ]
+          }, true);
+        } else {
+          const cityCounts = {};
+          filtered.forEach(ft => {
+            const c = ft.properties.city || "其他/交界";
+            cityCounts[c] = (cityCounts[c] || 0) + 1;
+          });
+
+          const entries = Object.entries(cityCounts).sort((a, b) => a[1] - b[1]);
+          const labels = entries.map(e => e[0]);
+          const values = entries.map(e => e[1]);
+
+          chart.setOption({
+            backgroundColor: "transparent",
+            tooltip: {
+              trigger: "axis",
+              axisPointer: { type: "shadow" },
+              backgroundColor: "rgba(15,23,42,0.95)",
+              borderColor: "rgba(148,163,184,0.3)",
+              textStyle: { color: "#f1f5f9", fontSize: 11.5 }
+            },
+            grid: { top: 8, left: 62, right: 26, bottom: 20 },
+            xAxis: {
+              type: "value",
+              minInterval: 1,
+              axisLabel: { color: "#94a3b8", fontSize: 10 },
+              splitLine: { lineStyle: { color: "rgba(148,163,184,0.12)" } }
+            },
+            yAxis: {
+              type: "category",
+              data: labels,
+              axisLabel: { color: "#e2e8f0", fontSize: 11 },
+              axisLine: { lineStyle: { color: "rgba(148,163,184,0.3)" } }
+            },
+            series: [
+              {
+                name: "地震次数",
+                type: "bar",
+                data: values,
+                barMaxWidth: 14,
+                itemStyle: {
+                  color: params => (labels[params.dataIndex] === state.city ? "#fef0d9" : "#fdcc8a"),
+                  borderRadius: [0, 4, 4, 0]
+                },
+                label: {
+                  show: true,
+                  position: "right",
+                  color: "#cbd5e1",
+                  fontSize: 10.5
+                }
+              }
+            ]
+          }, true);
+        }
+      }
+
+      if (chart) chart.on("click", params => {
+        if (state.chartMode === "city" && params.name) {
+          state.city = state.city === params.name ? "ALL" : params.name;
+          document.getElementById("citySelect").value = state.city;
+          renderAll();
+        } else if (state.chartMode === "year" && params.name) {
+          const yr = Number(params.name);
+          if (!Number.isNaN(yr)) {
+            if (state.startYear === yr && state.endYear === yr) {
+              state.startYear = state.minYearBound;
+              state.endYear = state.maxYearBound;
+            } else {
+              state.startYear = yr;
+              state.endYear = yr;
+            }
+            syncYearSelectors();
+            renderAll();
+          }
+        }
+      });
+
+      // ================= 9. 统一状态渲染 =================
+      function updateKPIs(filtered) {
+        const count = filtered.length;
+        document.getElementById("kpiCount").textContent = String(count);
+
+        if (count === 0) {
+          document.getElementById("kpiMaxMag").textContent = "--";
+          document.getElementById("kpiAvgDepth").textContent = "--";
+          return;
+        }
+
+        const maxMag = Math.max(...filtered.map(ft => Number(ft.properties.mag) || 0));
+        const avgDepth = filtered.reduce((acc, ft) => acc + (Number(ft.properties.depth_km) || 0), 0) / count;
+        document.getElementById("kpiMaxMag").textContent = maxMag.toFixed(1);
+        document.getElementById("kpiAvgDepth").textContent = avgDepth.toFixed(1);
+      }
+
+      function renderAll() {
+        const filtered = getFilteredFeatures();
+        updateKPIs(filtered);
+        renderMapPoints(filtered);
+        renderChart(filtered);
+      }
+
+      // ================= 10. 初始化下拉选项 =================
+      function populateSelectors() {
+        const years = state.allFeatures
+          .map(ft => Number(ft.properties.year))
+          .filter(y => !Number.isNaN(y));
+        if (years.length > 0) {
+          state.minYearBound = Math.min(...years);
+          state.maxYearBound = Math.max(...years);
+          state.startYear = state.minYearBound;
+          state.endYear = state.maxYearBound;
+        }
+
+        const startSel = document.getElementById("startYear");
+        const endSel = document.getElementById("endYear");
+        startSel.innerHTML = "";
+        endSel.innerHTML = "";
+
+        for (let y = state.minYearBound; y <= state.maxYearBound; y++) {
+          startSel.add(new Option(`${y}年`, String(y)));
+          endSel.add(new Option(`${y}年`, String(y)));
+        }
+        syncYearSelectors();
+
+        // 按地震频次降序填充地级市
+        const cityCounts = {};
+        state.allFeatures.forEach(ft => {
+          const c = ft.properties.city || "其他/交界";
+          cityCounts[c] = (cityCounts[c] || 0) + 1;
+        });
+        const citySelect = document.getElementById("citySelect");
+        citySelect.innerHTML = '<option value="ALL">全部地级市</option>';
+        Object.entries(cityCounts)
+          .sort((a, b) => b[1] - a[1])
+          .forEach(([city, cnt]) => {
+            citySelect.add(new Option(`${city}（${cnt} 次）`, city));
+          });
+
+        document.getElementById("subtitleText").textContent =
+          `WGS84 坐标系 · 中国地震台网速报目录（河北省边界裁剪共 ${state.allFeatures.length} 次天然地震）`;
+      }
+
+      function syncYearSelectors() {
+        document.getElementById("startYear").value = String(state.startYear);
+        document.getElementById("endYear").value = String(state.endYear);
+        document.getElementById("yearRangeLabel").textContent = `${state.startYear} – ${state.endYear}`;
+      }
+
+      // ================= 11. 绑定交互事件 =================
+      function bindUIEvents() {
+        document.getElementById("startYear").addEventListener("change", e => {
+          state.startYear = Number(e.target.value);
+          if (state.startYear > state.endYear) state.endYear = state.startYear;
+          syncYearSelectors();
+          renderAll();
+        });
+
+        document.getElementById("endYear").addEventListener("change", e => {
+          state.endYear = Number(e.target.value);
+          if (state.endYear < state.startYear) state.startYear = state.endYear;
+          syncYearSelectors();
+          renderAll();
+        });
+
+        const magSlider = document.getElementById("minMagSlider");
+        magSlider.addEventListener("input", e => {
+          state.minMag = Number(e.target.value);
+          document.getElementById("minMagLabel").textContent = `M ${state.minMag.toFixed(1)}+`;
+          renderAll();
+        });
+
+        document.getElementById("citySelect").addEventListener("change", e => {
+          state.city = e.target.value;
+          renderAll();
+        });
+
+        document.getElementById("btnResetFilters").addEventListener("click", () => {
+          state.startYear = state.minYearBound;
+          state.endYear = state.maxYearBound;
+          state.minMag = 3.0;
+          state.city = "ALL";
+          state.activeDepths = new Set(DEPTH_LEVELS.map(d => d.key));
+          syncYearSelectors();
+          magSlider.value = "3.0";
+          document.getElementById("minMagLabel").textContent = "M 3.0+";
+          document.getElementById("citySelect").value = "ALL";
+          document.querySelectorAll(".depth-chip").forEach(el => el.classList.add("active"));
+          renderAll();
+        });
+
+        document.getElementById("tabYear").addEventListener("click", () => {
+          state.chartMode = "year";
+          document.getElementById("tabYear").classList.add("active");
+          document.getElementById("tabYear").setAttribute("aria-selected", "true");
+          document.getElementById("tabCity").classList.remove("active");
+          document.getElementById("tabCity").setAttribute("aria-selected", "false");
+          renderChart(getFilteredFeatures());
+        });
+
+        document.getElementById("tabCity").addEventListener("click", () => {
+          state.chartMode = "city";
+          document.getElementById("tabCity").classList.add("active");
+          document.getElementById("tabCity").setAttribute("aria-selected", "true");
+          document.getElementById("tabYear").classList.remove("active");
+          document.getElementById("tabYear").setAttribute("aria-selected", "false");
+          renderChart(getFilteredFeatures());
+        });
+
+        document.getElementById("btnBasemap").addEventListener("click", e => {
+          if (state.basemapMode === "dark") {
+            map.removeLayer(darkTiles);
+            lightTiles.addTo(map);
+            state.basemapMode = "light";
+            e.target.textContent = "暗色底图";
+          } else {
+            map.removeLayer(lightTiles);
+            darkTiles.addTo(map);
+            state.basemapMode = "dark";
+            e.target.textContent = "浅色底图";
+          }
+          renderBoundary();
+          renderMapPoints(getFilteredFeatures());
+        });
+
+        document.getElementById("btnResetView").addEventListener("click", () => {
+          if (state.boundaryBounds && state.boundaryBounds.isValid()) {
+            map.fitBounds(state.boundaryBounds, { padding: [36, 36] });
+          } else {
+            map.setView(HEBEI_DEFAULT_CENTER, HEBEI_DEFAULT_ZOOM);
+          }
+        });
+
+        const sidePanel = document.getElementById("sidePanel");
+        const legendCard = document.getElementById("legendCard");
+        const btnDesktop = document.getElementById("btnTogglePanel");
+        const btnMobile = document.getElementById("btnMobileDrawer");
+        const btnLegend = document.getElementById("btnToggleLegend");
+
+        btnDesktop.addEventListener("click", () => {
+          const isCollapsed = sidePanel.classList.toggle("collapsed");
+          btnDesktop.textContent = isCollapsed ? "展开面板" : "收起面板";
+          btnDesktop.classList.toggle("active", !isCollapsed);
+        });
+
+        btnMobile.addEventListener("click", () => {
+          const isCollapsed = sidePanel.classList.toggle("collapsed");
+          btnMobile.classList.toggle("active", !isCollapsed);
+          if (!isCollapsed) {
+            legendCard.classList.add("mobile-hidden");
+            btnLegend.classList.remove("active");
+            setTimeout(() => { if (chart) chart.resize(); }, 280);
+          }
+        });
+
+        btnLegend.addEventListener("click", () => {
+          const isHidden = legendCard.classList.toggle("mobile-hidden");
+          btnLegend.classList.toggle("active", !isHidden);
+          if (!isHidden) {
+            sidePanel.classList.add("collapsed");
+            btnMobile.classList.remove("active");
+          }
+        });
+
+        // 移动端默认收起抽屉与图例，确保首屏视野无遮挡
+        function applyResponsiveDefaults() {
+          if (window.innerWidth <= 768) {
+            sidePanel.classList.add("collapsed");
+            legendCard.classList.add("mobile-hidden");
+            btnMobile.classList.remove("active");
+            btnLegend.classList.remove("active");
+          } else {
+            sidePanel.classList.remove("collapsed");
+            legendCard.classList.remove("mobile-hidden");
+            btnDesktop.textContent = "收起面板";
+            btnDesktop.classList.add("active");
+          }
+          setTimeout(() => {
+            map.invalidateSize();
+            if (chart) chart.resize();
+          }, 220);
+        }
+
+        applyResponsiveDefaults();
+        window.addEventListener("resize", () => {
+          map.invalidateSize();
+          if (chart) chart.resize();
+        });
+
+        // 本地手动选文件降级监听（选齐两个文件或点击“进入地图”再关闭弹窗）
+        document.getElementById("fileEqInput").addEventListener("change", e => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = ev => {
+            try {
+              const gj = JSON.parse(String(ev.target.result));
+              if (Array.isArray(gj.features)) {
+                state.allFeatures = gj.features;
+                populateSelectors();
+                renderAll();
+                document.getElementById("eqFileStatus").textContent = `已加载（${gj.features.length} 条）`;
+                if (state.boundaryGeoJSON) {
+                  document.getElementById("loaderOverlay").classList.remove("visible");
+                }
+              }
+            } catch (err) {
+              document.getElementById("eqFileStatus").textContent = "解析失败";
+            }
+          };
+          reader.readAsText(file, "utf-8");
+        });
+
+        document.getElementById("fileBoundaryInput").addEventListener("change", e => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = ev => {
+            try {
+              state.boundaryGeoJSON = JSON.parse(String(ev.target.result));
+              renderBoundary();
+              document.getElementById("bdFileStatus").textContent = "已加载";
+              if (state.allFeatures.length > 0) {
+                document.getElementById("loaderOverlay").classList.remove("visible");
+              }
+            } catch (err) {
+              document.getElementById("bdFileStatus").textContent = "解析失败";
+            }
+          };
+          reader.readAsText(file, "utf-8");
+        });
+
+        document.getElementById("btnEnterMap").addEventListener("click", () => {
+          document.getElementById("loaderOverlay").classList.remove("visible");
+        });
+
+        document.getElementById("btnRetryFetch").addEventListener("click", loadDataFromRelativePath);
+      }
+
+      // ================= 12. 自动加载 ./data/ 真实 GeoJSON =================
+      async function loadDataFromRelativePath() {
+        const overlay = document.getElementById("loaderOverlay");
+        try {
+          async function fetchFirstAvailable(paths) {
+            for (const p of paths) {
+              try {
+                const res = await fetch(p);
+                if (res.ok) return res;
+              } catch (_) {}
+            }
+            return { ok: false };
+          }
+
+          const [eqRes, bdRes] = await Promise.all([
+            fetchFirstAvailable(["./hebei_earthquakes.geojson", "./data/hebei_earthquakes.geojson"]),
+            fetchFirstAvailable(["./hebei_boundary_wgs84.geojson", "./data/hebei_boundary_wgs84.geojson"])
+          ]);
+
+          if (!eqRes.ok) throw new Error("无法加载地震数据文件");
+          const eqData = await eqRes.json();
+          state.allFeatures = Array.isArray(eqData.features) ? eqData.features : [];
+
+          if (bdRes.ok) {
+            state.boundaryGeoJSON = await bdRes.json();
+            renderBoundary();
+          }
+
+          overlay.classList.remove("visible");
+          populateSelectors();
+          renderAll();
+        } catch (err) {
+          document.getElementById("subtitleText").textContent =
+            "等待加载 ./data/hebei_earthquakes.geojson（支持本地手动选文件预览）";
+          overlay.classList.add("visible");
+        }
+      }
+
+      // 启动入口
+      initDepthControls();
+      bindUIEvents();
+      loadDataFromRelativePath();
+    })();
+  </script>
+</body>
+</html>
